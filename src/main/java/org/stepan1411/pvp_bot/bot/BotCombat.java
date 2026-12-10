@@ -1503,7 +1503,7 @@ public class BotCombat {
         );
         double rayLength = Math.max(3.0, bot.distanceTo(target) + 0.5);
         Vec3d end = start.add(direction.multiply(rayLength));
-        return target.getBoundingBox().expand(0.12).raycast(start, end).isPresent();
+        return bot.canSee(target) && target.getBoundingBox().expand(0.12).raycast(start, end).isPresent();
     }
 
     private static void tickCombatAim(ServerPlayerEntity bot, Entity target, CombatState state) {
