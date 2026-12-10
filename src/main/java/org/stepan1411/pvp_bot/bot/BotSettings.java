@@ -363,7 +363,7 @@ public class BotSettings {
     public void setBotLeaveOnDeath(boolean value) { this.botLeaveOnDeath = value; save(); }
     public void setAttackInvincible(boolean value) { this.attackInvincible = value; save(); }
     public void setAimSpeed(double value) { 
-        this.aimSpeed = Math.max(3.0, Math.min(90.0, value)); 
+        this.aimSpeed = Math.max(3.0, Math.min(12.0, value)); 
         save(); 
     }
     
