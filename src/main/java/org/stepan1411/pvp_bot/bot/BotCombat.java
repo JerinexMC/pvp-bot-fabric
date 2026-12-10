@@ -436,7 +436,7 @@ public class BotCombat {
 
         boolean shouldLookAt = !utilsState.isThrowingPotion;
         
-        if (shouldLookAt && isAimEligible(bot)) {
+        if (shouldLookAt && (isAimEligible(bot) || bot.getCommandTags().contains("botrinex_target_headwebbed"))) {
             tickCombatAim(bot, target, state);
         }
         
@@ -1468,7 +1468,7 @@ public class BotCombat {
     
     
     private static void lookAtTarget(ServerPlayerEntity bot, Entity target) {
-        if (isAimEligible(bot)) {
+        if (isAimEligible(bot) || bot.getCommandTags().contains("botrinex_target_headwebbed")) {
             tickCombatAim(bot, target, getState(bot.getName().getString()));
         }
     }
