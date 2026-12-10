@@ -67,6 +67,9 @@ public class BotCombat {
         public int shieldHoldTicks = 0;
         public int shieldHitTicks = 0;
         public int critFallTicks = 0;
+        public int aimMicroAdjustTicks = 0;
+        public int aimMicroAdjustCooldown = 0;
+        public int maceHybridLaunchCooldown = 0;
         public int strafeCooldown = 0;
         public int strafeDir = 1;
         
@@ -433,8 +436,8 @@ public class BotCombat {
 
         boolean shouldLookAt = !utilsState.isThrowingPotion;
         
-        if (shouldLookAt) {
-            BotNavigation.lookAt(bot, target);
+        if (shouldLookAt && (isAimEligible(bot) || bot.getCommandTags().contains("botrinex_target_headwebbed"))) {
+            tickCombatAim(bot, target, state);
         }
         
 
@@ -680,6 +683,7 @@ public class BotCombat {
     private static void selectWeaponMode(ServerPlayerEntity bot, CombatState state, double distance, BotSettings settings) {
         if (state.isRetreating) return;
         if (state.isDrawingBow && settings.isRangedRetreatOnClose()) return;
+        if (state.maceHybridLaunchCooldown > 0) state.maceHybridLaunchCooldown--;
         var inventory = bot.getInventory();
         Entity target = state.target;
         
@@ -692,13 +696,21 @@ public class BotCombat {
         double rangedMinRange = settings.getRangedMinRange();
         double maceRange = settings.getMaceRange();
         double spearRange = settings.getSpearRange();
-        
+        boolean groundMeleeAvailable = hasMelee && bot.isOnGround() && distance <= Math.max(meleeRange * 2.0, maceRange);
+        // Mostly stay in ordinary ground combat, but occasionally choose a mace launch.
+        boolean chooseHybridMaceLaunch = groundMeleeAvailable && hasMace && settings.isMaceEnabled()
+            && state.maceHybridLaunchCooldown <= 0 && random.nextFloat() < 0.0125F;
+        if (chooseHybridMaceLaunch) state.maceHybridLaunchCooldown = 100;
 
         if (target != null && BotCrystalPvp.canUseCrystalPvp(bot, target, settings)) {
             state.currentMode = CombatState.WeaponMode.CRYSTAL;
         } else if (target != null && BotAnchorPvp.canUseAnchorPvp(bot, target, settings)) {
             state.currentMode = CombatState.WeaponMode.ANCHOR;
-        } else if (hasMace && distance <= maceRange && settings.isMaceEnabled()) {
+        } else if (groundMeleeAvailable && !chooseHybridMaceLaunch) {
+            // Grounded fighting stays normal; mace launches are occasional, deliberate switches.
+            state.currentMode = CombatState.WeaponMode.MELEE;
+        } else if (hasMace && distance <= maceRange && settings.isMaceEnabled()
+                && (!bot.isOnGround() || !hasMelee || chooseHybridMaceLaunch)) {
             state.currentMode = CombatState.WeaponMode.MACE;
         } else if (hasSpear && distance <= spearRange && settings.isSpearEnabled()) {
             state.currentMode = CombatState.WeaponMode.SPEAR;
@@ -1456,21 +1468,72 @@ public class BotCombat {
     
     
     private static void lookAtTarget(ServerPlayerEntity bot, Entity target) {
-        Vec3d targetPos = target.getEyePos();
-        Vec3d botPos = bot.getEyePos();
-        
-        double dx = targetPos.x - botPos.x;
-        double dy = targetPos.y - botPos.y;
-        double dz = targetPos.z - botPos.z;
-        
-        double horizontalDist = Math.sqrt(dx * dx + dz * dz);
-        
-        float yaw = (float) (MathHelper.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
-        float pitch = (float) -(MathHelper.atan2(dy, horizontalDist) * (180.0 / Math.PI));
-        
-        bot.setYaw(yaw);
-        bot.setPitch(pitch);
-        bot.setHeadYaw(yaw);
+        if (isAimEligible(bot) || bot.getCommandTags().contains("botrinex_target_headwebbed")) {
+            tickCombatAim(bot, target, getState(bot.getName().getString()));
+        }
+    }
+
+    private static boolean isAimEligible(ServerPlayerEntity bot) {
+        ItemStack held = bot.getMainHandStack();
+        if (held.isEmpty()) return true; // Fist aim.
+        Item item = held.getItem();
+        if (isSword(item) || item instanceof AxeItem || item instanceof MaceItem
+                || item instanceof TridentItem || item instanceof BowItem || item instanceof CrossbowItem
+                || item.toString().toLowerCase(Locale.ROOT).contains("spear")) {
+            return true;
+        }
+        return held.isOf(Items.WIND_CHARGE) && hasElytraInInventory(bot);
+    }
+
+    private static boolean hasElytraInInventory(ServerPlayerEntity bot) {
+        for (int slot = 0; slot < bot.getInventory().size(); slot++) {
+            if (bot.getInventory().getStack(slot).isOf(Items.ELYTRA)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isLookingAtTargetHitbox(ServerPlayerEntity bot, Entity target) {
+        Vec3d start = bot.getEyePos();
+        double yaw = Math.toRadians(bot.getYaw());
+        double pitch = Math.toRadians(bot.getPitch());
+        Vec3d direction = new Vec3d(
+                -Math.sin(yaw) * Math.cos(pitch),
+                -Math.sin(pitch),
+                Math.cos(yaw) * Math.cos(pitch)
+        );
+        double rayLength = Math.max(3.0, bot.distanceTo(target) + 0.5);
+        Vec3d end = start.add(direction.multiply(rayLength));
+        return bot.canSee(target) && target.getBoundingBox().expand(0.12).raycast(start, end).isPresent();
+    }
+
+    private static void tickCombatAim(ServerPlayerEntity bot, Entity target, CombatState state) {
+        if (state.aimMicroAdjustCooldown > 0) state.aimMicroAdjustCooldown--;
+
+        // BotRinex marks a headwebbed target so the bot deliberately aims low at the feet.
+        if (bot.getCommandTags().contains("botrinex_target_headwebbed")) {
+            state.aimMicroAdjustTicks = 0;
+            BotNavigation.lookAtPosition(bot, new Vec3d(target.getX(), target.getY() + 0.05, target.getZ()));
+            return;
+        }
+
+        // If the current view ray already intersects the target hitbox, stop correcting.
+        if (isLookingAtTargetHitbox(bot, target)) {
+            if (state.aimMicroAdjustTicks > 0) {
+                BotNavigation.lookAtGently(bot, target);
+                state.aimMicroAdjustTicks--;
+            } else if (state.aimMicroAdjustCooldown <= 0 && random.nextFloat() < 0.004F) {
+                // Rare, gentle head-level refinement while already tracking the hitbox.
+                state.aimMicroAdjustTicks = 4;
+                state.aimMicroAdjustCooldown = 60 + random.nextInt(81);
+                BotNavigation.lookAtGently(bot, target);
+                state.aimMicroAdjustTicks--;
+            }
+            return;
+        }
+
+        // Lost the hitbox: re-engage smooth head tracking, never snap.
+        state.aimMicroAdjustTicks = 0;
+        BotNavigation.lookAt(bot, target);
     }
     
     

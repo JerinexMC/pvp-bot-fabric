@@ -293,7 +293,12 @@ public class BotNavigation {
     }
 
     private static float smoothAngle(float current, float desired) {
-        float maxRot = (float) BotSettings.get().getAimSpeed();
+        // Cap per-tick rotation so even a high saved aim-speed cannot create instant flicks.
+        float maxRot = Math.min(12.0F, (float) BotSettings.get().getAimSpeed());
+        return smoothAngle(current, desired, maxRot);
+    }
+
+    private static float smoothAngle(float current, float desired, float maxRot) {
         float delta = wrapDegrees(desired - current);
         if (delta > maxRot) delta = maxRot;
         if (delta < -maxRot) delta = -maxRot;
@@ -312,6 +317,21 @@ public class BotNavigation {
         bot.setYaw(smoothAngle(bot.getYaw(), yaw));
         bot.setPitch(smoothAngle(bot.getPitch(), pitch));
         bot.setHeadYaw(smoothAngle(bot.getHeadYaw(), yaw));
+    }
+
+    public static void lookAtGently(ServerPlayerEntity bot, Entity target) {
+        Vec3d targetPos = target.getEyePos();
+        Vec3d botPos = bot.getEyePos();
+        double dx = targetPos.x - botPos.x;
+        double dy = targetPos.y - botPos.y;
+        double dz = targetPos.z - botPos.z;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) (Math.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
+        float pitch = (float) -(Math.atan2(dy, horiz) * (180.0 / Math.PI));
+        float gentleSpeed = Math.min(1.5F, (float) BotSettings.get().getAimSpeed());
+        bot.setYaw(smoothAngle(bot.getYaw(), yaw, gentleSpeed));
+        bot.setPitch(smoothAngle(bot.getPitch(), pitch, gentleSpeed));
+        bot.setHeadYaw(smoothAngle(bot.getHeadYaw(), yaw, gentleSpeed));
     }
 
     public static void lookAtPosition(ServerPlayerEntity bot, Vec3d targetPos) {

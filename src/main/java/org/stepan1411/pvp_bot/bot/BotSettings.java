@@ -75,7 +75,7 @@ public class BotSettings {
     private boolean useSpecialNames = false;
     private boolean botLeaveOnDeath = true;
     private boolean attackInvincible = false;
-    private double aimSpeed = 90.0;
+    private double aimSpeed = 10.0;
     private boolean shieldMace = true;
     private int maxMassSpawn = 1000;
     private boolean arrowPredictionEnabled = true;
@@ -363,7 +363,7 @@ public class BotSettings {
     public void setBotLeaveOnDeath(boolean value) { this.botLeaveOnDeath = value; save(); }
     public void setAttackInvincible(boolean value) { this.attackInvincible = value; save(); }
     public void setAimSpeed(double value) { 
-        this.aimSpeed = Math.max(3.0, Math.min(90.0, value)); 
+        this.aimSpeed = Math.max(3.0, Math.min(12.0, value)); 
         save(); 
     }
     
