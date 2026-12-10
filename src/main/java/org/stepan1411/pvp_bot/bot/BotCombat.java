@@ -696,7 +696,7 @@ public class BotCombat {
         double rangedMinRange = settings.getRangedMinRange();
         double maceRange = settings.getMaceRange();
         double spearRange = settings.getSpearRange();
-        boolean groundMeleeAvailable = hasMelee && bot.isOnGround() && distance <= meleeRange * 2.0;
+        boolean groundMeleeAvailable = hasMelee && bot.isOnGround() && distance <= Math.max(meleeRange * 2.0, maceRange);
         // Mostly stay in ordinary ground combat, but occasionally choose a mace launch.
         boolean chooseHybridMaceLaunch = groundMeleeAvailable && hasMace && settings.isMaceEnabled()
             && state.maceHybridLaunchCooldown <= 0 && random.nextFloat() < 0.0125F;
