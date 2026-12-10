@@ -69,6 +69,7 @@ public class BotCombat {
         public int critFallTicks = 0;
         public int aimMicroAdjustTicks = 0;
         public int aimMicroAdjustCooldown = 0;
+        public int maceHybridLaunchCooldown = 0;
         public int strafeCooldown = 0;
         public int strafeDir = 1;
         
@@ -682,6 +683,7 @@ public class BotCombat {
     private static void selectWeaponMode(ServerPlayerEntity bot, CombatState state, double distance, BotSettings settings) {
         if (state.isRetreating) return;
         if (state.isDrawingBow && settings.isRangedRetreatOnClose()) return;
+        if (state.maceHybridLaunchCooldown > 0) state.maceHybridLaunchCooldown--;
         var inventory = bot.getInventory();
         Entity target = state.target;
         
@@ -694,18 +696,21 @@ public class BotCombat {
         double rangedMinRange = settings.getRangedMinRange();
         double maceRange = settings.getMaceRange();
         double spearRange = settings.getSpearRange();
-        
+        boolean groundMeleeAvailable = hasMelee && bot.isOnGround() && distance <= meleeRange * 2.0;
+        // Mostly stay in ordinary ground combat, but occasionally choose a mace launch.
+        boolean chooseHybridMaceLaunch = groundMeleeAvailable && hasMace && settings.isMaceEnabled()
+            && state.maceHybridLaunchCooldown <= 0 && random.nextFloat() < 0.0125F;
+        if (chooseHybridMaceLaunch) state.maceHybridLaunchCooldown = 100;
 
         if (target != null && BotCrystalPvp.canUseCrystalPvp(bot, target, settings)) {
             state.currentMode = CombatState.WeaponMode.CRYSTAL;
         } else if (target != null && BotAnchorPvp.canUseAnchorPvp(bot, target, settings)) {
             state.currentMode = CombatState.WeaponMode.ANCHOR;
-        } else if (hasMelee && bot.isOnGround() && distance <= meleeRange * 2.0) {
-            // On the ground, use ordinary melee when a sword/axe/etc. is available.
-            // Switch to mace mode in the air so the same bot can still perform smash attacks.
+        } else if (groundMeleeAvailable && !chooseHybridMaceLaunch) {
+            // Grounded fighting stays normal; mace launches are occasional, deliberate switches.
             state.currentMode = CombatState.WeaponMode.MELEE;
         } else if (hasMace && distance <= maceRange && settings.isMaceEnabled()
-                && (!bot.isOnGround() || !hasMelee)) {
+                && (!bot.isOnGround() || !hasMelee || chooseHybridMaceLaunch)) {
             state.currentMode = CombatState.WeaponMode.MACE;
         } else if (hasSpear && distance <= spearRange && settings.isSpearEnabled()) {
             state.currentMode = CombatState.WeaponMode.SPEAR;
