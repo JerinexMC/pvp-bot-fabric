@@ -1504,6 +1504,13 @@ public class BotCombat {
     private static void tickCombatAim(ServerPlayerEntity bot, Entity target, CombatState state) {
         if (state.aimMicroAdjustCooldown > 0) state.aimMicroAdjustCooldown--;
 
+        // BotRinex marks a headwebbed target so the bot deliberately aims low at the feet.
+        if (bot.getCommandTags().contains("botrinex_target_headwebbed")) {
+            state.aimMicroAdjustTicks = 0;
+            BotNavigation.lookAtPosition(bot, new Vec3d(target.getX(), target.getY() + 0.05, target.getZ()));
+            return;
+        }
+
         // If the current view ray already intersects the target hitbox, stop correcting.
         if (isLookingAtTargetHitbox(bot, target)) {
             if (state.aimMicroAdjustTicks > 0) {
