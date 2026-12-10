@@ -20,6 +20,7 @@ public class BotUtils {
         public int shieldCooldown = 0;
         public int eatCooldown = 0;
         public int actionPriorityTicks = 0;
+        public int preEatDelayTicks = 0;
         public boolean isBlocking = false;
         public boolean isEating = false;
         public int eatingTicks = 0;
@@ -78,6 +79,7 @@ public class BotUtils {
             state.eatingSlot = -1;
             state.eatCooldown = Math.max(state.eatCooldown, 40);
             state.actionPriorityTicks = 40;
+            state.preEatDelayTicks = 0;
         }
         if (state.actionPriorityTicks > 0) state.actionPriorityTicks--;
 
@@ -428,7 +430,16 @@ public class BotUtils {
         boolean shouldEatGoldenApple = needHealth && hasGoldenApple(bot.getInventory());
         
         if ((shouldEat || shouldEatGoldenApple) && state.eatCooldown <= 0 && !state.isBlocking) {
- 
+            // Give BotRinex a short pre-eat window to start wind-charge/spear actions
+            // before the bot selects food and begins holding it.
+            if (state.preEatDelayTicks <= 0) {
+                state.preEatDelayTicks = 6;
+                return;
+            }
+            state.preEatDelayTicks--;
+            if (state.preEatDelayTicks > 0) return;
+            state.preEatDelayTicks = 0;
+
             if (combatState.isUsingShield) {
                 try {
                     server.getCommandManager().getDispatcher().execute(
