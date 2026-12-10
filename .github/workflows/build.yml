@@ -2,7 +2,7 @@ name: Build PvP Bot Fabric
 
 on:
   push:
-    branches: ["v0.0.15", "dev"]
+    branches: ["v0.0.15", "dev", "feature/combat-priority-soft-aim-mace-hybrid"]
   pull_request:
   workflow_dispatch:
 
