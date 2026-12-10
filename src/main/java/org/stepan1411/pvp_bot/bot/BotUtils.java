@@ -19,6 +19,7 @@ public class BotUtils {
     public static class BotState {
         public int shieldCooldown = 0;
         public int eatCooldown = 0;
+        public int actionPriorityTicks = 0;
         public boolean isBlocking = false;
         public boolean isEating = false;
         public int eatingTicks = 0;
@@ -65,7 +66,20 @@ public class BotUtils {
         if (state.potionCooldown > 0) state.potionCooldown--;
         if (state.buffPotionCooldown > 0) state.buffPotionCooldown--;
         if (state.mendingCooldown > 0) state.mendingCooldown--;
-        
+
+        // BotRinex marks priority actions before they start. Stop an active eat and
+        // briefly defer auto-eating so wind-charge/spear actions can finish first.
+        if (bot.getCommandTags().remove("botrinex_action_priority")) {
+            if (state.isEating) {
+                executeCommand(server, bot, "player " + bot.getName().getString() + " stop");
+            }
+            state.isEating = false;
+            state.eatingTicks = 0;
+            state.eatingSlot = -1;
+            state.eatCooldown = Math.max(state.eatCooldown, 40);
+            state.actionPriorityTicks = 40;
+        }
+        if (state.actionPriorityTicks > 0) state.actionPriorityTicks--;
 
         if (settings.isAutoMendEnabled()) {
             boolean needsMending = handleAutoMend(bot, state, settings, server);
@@ -124,7 +138,7 @@ public class BotUtils {
         }
         
 
-        if (settings.isAutoEatEnabled()) {
+        if (settings.isAutoEatEnabled() && state.actionPriorityTicks <= 0) {
             boolean criticalHunger = bot.getHungerManager().getFoodLevel() <= 6;
             if (state.isEating || !state.isBlocking || criticalHunger) {
                 if (state.isBlocking && criticalHunger) {
@@ -434,14 +448,6 @@ public class BotUtils {
                 ItemStack foodStack = inventory.getStack(foodSlot);
                 if (!foodStack.isEmpty() && foodStack.getItem().getComponents().get(DataComponentTypes.FOOD) != null) {
  
-                    if (foodSlot >= 9) {
-                        ItemStack food = inventory.getStack(foodSlot);
-                        ItemStack current = inventory.getStack(8);
-                        inventory.setStack(foodSlot, current);
-                        inventory.setStack(8, food);
-                        foodSlot = 8;
-                    }
-                    
                     state.eatingSlot = foodSlot;
                     
  
@@ -472,7 +478,8 @@ public class BotUtils {
         int bestSlot = -1;
         int bestValue = 0;
         
-        for (int i = 0; i < 36; i++) {
+        // Auto-eat only uses food already on the hotbar; never move food from main inventory.
+        for (int i = 0; i < 9; i++) {
             ItemStack stack = inventory.getStack(i);
             if (stack.isEmpty()) continue;
             
