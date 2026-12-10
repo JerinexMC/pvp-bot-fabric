@@ -1477,7 +1477,7 @@ public class BotCombat {
         ItemStack held = bot.getMainHandStack();
         if (held.isEmpty()) return true; // Fist aim.
         Item item = held.getItem();
-        if (item instanceof SwordItem || item instanceof AxeItem || item instanceof MaceItem
+        if (isSword(item) || item instanceof AxeItem || item instanceof MaceItem
                 || item instanceof TridentItem || item instanceof BowItem || item instanceof CrossbowItem
                 || item.toString().toLowerCase(Locale.ROOT).contains("spear")) {
             return true;
